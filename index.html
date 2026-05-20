@@ -1,0 +1,2162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NourishAI - Smart Recipe & Grocery Planner</title>
+  <meta name="description" content="AI-Powered eco-waste digital pantry, weekly meal scheduler, and dynamic grocery planner. Built with Firebase and Gemini AI.">
+  
+  <!-- CDNs for styling & icons -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            slate: {
+              950: '#070a13',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <!-- Firebase SDKs Compat (v10) -->
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+
+  <!-- Google Fonts & Custom CSS -->
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap');
+    
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #070a13;
+      background-image: 
+        radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.15) 0px, transparent 50%),
+        radial-gradient(at 100% 0%, rgba(20, 184, 166, 0.15) 0px, transparent 50%),
+        radial-gradient(at 50% 100%, rgba(244, 63, 94, 0.05) 0px, transparent 50%);
+      background-attachment: fixed;
+      color: #e2e8f0;
+    }
+    
+    h1, h2, h3, h4, h5, h6 {
+      font-family: 'Outfit', sans-serif;
+    }
+
+    .glass-card {
+      background: rgba(13, 18, 36, 0.7);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.4);
+    }
+    
+    .glass-card-hover:hover {
+      border-color: rgba(99, 102, 241, 0.25);
+      box-shadow: 0 10px 40px -10px rgba(99, 102, 241, 0.2);
+      transform: translateY(-2px);
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(13, 18, 36, 0.5);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(99, 102, 241, 0.3);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(99, 102, 241, 0.5);
+    }
+
+    /* Wheel styling */
+    .wheel-rotate-transition {
+      transition: transform 4000ms cubic-bezier(0.1, 0.8, 0.1, 1);
+    }
+
+    @keyframes pulse-glow-teal {
+      0%, 100% { box-shadow: 0 0 15px rgba(20, 184, 166, 0.2); }
+      50% { box-shadow: 0 0 25px rgba(20, 184, 166, 0.5); }
+    }
+    .pulse-glow-teal {
+      animation: pulse-glow-teal 2s infinite;
+    }
+    
+    @keyframes pulse-glow-indigo {
+      0%, 100% { box-shadow: 0 0 15px rgba(99, 102, 241, 0.2); }
+      50% { box-shadow: 0 0 25px rgba(99, 102, 241, 0.5); }
+    }
+    .pulse-glow-indigo {
+      animation: pulse-glow-indigo 2s infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-12">
+
+  <!-- Header Banner / Navigation -->
+  <header class="border-b border-slate-800 bg-slate-950/80 backdrop-blur-md sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
+      
+      <!-- Brand Logo -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-500 via-purple-500 to-teal-400 p-0.5 shadow-lg shadow-indigo-500/20">
+          <div class="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center">
+            <i data-lucide="sparkles" class="w-5 h-5 text-teal-400"></i>
+          </div>
+        </div>
+        <div>
+          <h1 class="text-xl font-extrabold tracking-tight bg-gradient-to-r from-white via-slate-200 to-teal-300 bg-clip-text text-transparent flex items-center gap-1.5">
+            NourishAI
+          </h1>
+          <p class="text-[10px] text-slate-400 font-medium tracking-wide uppercase">Gourmet Eco-Engine</p>
+        </div>
+      </div>
+      
+      <!-- Navigation actions -->
+      <div class="flex items-center gap-3">
+        <!-- DB Status indicators -->
+        <div id="db-status" class="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900 border border-slate-800 text-xs text-slate-300 font-semibold">
+          <span class="w-2 h-2 rounded-full bg-amber-500" id="db-status-dot"></span>
+          <span id="db-status-text">Sandbox Mode</span>
+        </div>
+        
+        <!-- Auth Button -->
+        <button onclick="window.openModal('auth-modal')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 border border-slate-850 hover:bg-slate-850 hover:border-slate-700 text-slate-300 transition-colors" id="nav-auth-btn">
+          <i data-lucide="user" class="w-4 h-4 text-teal-400"></i>
+          <span>Guest Chef</span>
+        </button>
+        
+        <!-- Config Gear -->
+        <button onclick="window.openModal('settings-modal')" class="p-2 rounded-lg bg-slate-900 border border-slate-850 hover:bg-slate-850 hover:border-slate-700 text-slate-400 hover:text-indigo-400 transition-colors" title="Developer Settings">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+        </button>
+      </div>
+      
+    </div>
+  </header>
+
+  <!-- Main Grid Workspace -->
+  <main class="max-w-7xl mx-auto px-4 py-8">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+      
+      <!-- LEFT PANEL (5 columns): Pantry & Roulette Matrix -->
+      <div class="lg:col-span-5 space-y-8">
+        
+        <!-- ECO-WASTE PANTRY SECTION -->
+        <section class="glass-card rounded-2xl p-6 relative">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-lg font-bold text-slate-100 flex items-center gap-2">
+                <i data-lucide="shield-alert" class="w-5 h-5 text-emerald-400"></i>
+                Intelligent Pantry Hub
+              </h2>
+              <p class="text-xs text-slate-400">Smart shelf-life tracking & eco-waste sort</p>
+            </div>
+            <span class="text-[10px] font-bold px-2 py-1 rounded bg-slate-900 border border-slate-800 text-slate-400 uppercase tracking-wider" id="pantry-count">0 items</span>
+          </div>
+
+          <!-- Add Item Form -->
+          <form onsubmit="event.preventDefault(); window.addPantryItem();" class="space-y-3 mb-6 p-4 rounded-xl border border-slate-800/80 bg-slate-950/45">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Ingredient</label>
+                <input type="text" id="pantry-name-input" placeholder="e.g. Tomato, Garlic" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 transition-colors" required />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Qty</label>
+                  <input type="number" id="pantry-qty-input" value="1" min="1" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 transition-colors" required />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Unit</label>
+                  <select id="pantry-unit-input" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-emerald-500">
+                    <option value="pcs">pcs</option>
+                    <option value="g">g</option>
+                    <option value="kg">kg</option>
+                    <option value="ml">ml</option>
+                    <option value="tbsp">tbsp</option>
+                    <option value="cloves">cloves</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Category</label>
+                <select id="pantry-cat-input" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-emerald-500">
+                  <option value="Produce">Produce 🍏</option>
+                  <option value="Meat">Meat 🍗</option>
+                  <option value="Dairy">Dairy 🥛</option>
+                  <option value="Staples">Staples 🥫</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Expiry Date</label>
+                <input type="date" id="pantry-exp-input" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 transition-colors" required />
+              </div>
+            </div>
+            
+            <button type="submit" class="w-full py-2 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 rounded-lg text-xs font-bold text-slate-950 flex items-center justify-center gap-1.5 shadow-md shadow-emerald-500/10 transition-all transform active:scale-[0.98]">
+              <i data-lucide="plus-circle" class="w-4 h-4"></i>
+              Add to Digital Pantry
+            </button>
+          </form>
+
+          <!-- Pantry Inventory List -->
+          <div class="space-y-2 max-h-[300px] overflow-y-auto pr-1" id="pantry-items-list">
+            <!-- Dynamic entries loaded here -->
+          </div>
+        </section>
+        
+        <!-- COUNTRY MATRIX & CULINARY ROULETTE WHEEL -->
+        <section class="glass-card rounded-2xl p-6 relative">
+          <div class="mb-4">
+            <h2 class="text-lg font-bold text-slate-100 flex items-center gap-2">
+              <i data-lucide="dices" class="w-5 h-5 text-indigo-400 animate-pulse"></i>
+              Culinary Route Roulette
+            </h2>
+            <p class="text-xs text-slate-400">Spin the wheel for pantry-focused AI recipes</p>
+          </div>
+
+          <!-- Country Selection Chips -->
+          <div class="mb-6">
+            <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">World Cuisine Country Selector Matrix</label>
+            <div class="flex flex-wrap gap-1.5" id="country-matrix-container">
+              <!-- Country buttons dynamically render here -->
+            </div>
+          </div>
+
+          <!-- Spin Roulette Wheel Layout -->
+          <div class="flex flex-col items-center justify-center p-4 bg-slate-950/30 rounded-2xl border border-slate-800/80">
+            <div class="relative w-64 h-64 flex items-center justify-center bg-slate-950 rounded-full border-4 border-slate-850 p-1 shadow-[0_0_30px_rgba(99,102,241,0.15)] overflow-hidden">
+              
+              <!-- Red Pointer Indicator at top 12 o'clock -->
+              <div class="absolute -top-1 left-1/2 -translate-x-1/2 z-20 w-0 h-0 border-l-[10px] border-l-transparent border-r-[10px] border-r-transparent border-t-[18px] border-t-rose-500 filter drop-shadow-[0_2px_4px_rgba(244,63,94,0.5)]"></div>
+              
+              <!-- Wheel SVG -->
+              <svg viewBox="0 0 100 100" class="w-full h-full transform wheel-rotate-transition" id="roulette-svg">
+                <!-- Sector 0: Italy (0 to 60 deg) -->
+                <path d="M 50,50 L 50,0 A 50,50 0 0,1 93.3,25 Z" fill="#047857" />
+                <!-- Sector 1: Mexico (60 to 120 deg) -->
+                <path d="M 50,50 L 93.3,25 A 50,50 0 0,1 93.3,75 Z" fill="#0369a1" />
+                <!-- Sector 2: India (120 to 180 deg) -->
+                <path d="M 50,50 L 93.3,75 A 50,50 0 0,1 50,100 Z" fill="#b45309" />
+                <!-- Sector 3: Japan (180 to 240 deg) -->
+                <path d="M 50,50 L 50,100 A 50,50 0 0,1 6.7,75 Z" fill="#be185d" />
+                <!-- Sector 4: Thailand (240 to 300 deg) -->
+                <path d="M 50,50 L 6.7,75 A 50,50 0 0,1 6.7,25 Z" fill="#6d28d9" />
+                <!-- Sector 5: France (300 to 360 deg) -->
+                <path d="M 50,50 L 6.7,25 A 50,50 0 0,1 50,0 Z" fill="#1d4ed8" />
+
+                <!-- Text labels placed matching sector midpoints -->
+                <text x="50" y="14" fill="white" font-size="4.5" font-weight="bold" text-anchor="middle" transform="rotate(30 50 50)">ITALY</text>
+                <text x="50" y="14" fill="white" font-size="4.5" font-weight="bold" text-anchor="middle" transform="rotate(90 50 50)">MEXICO</text>
+                <text x="50" y="14" fill="white" font-size="4.5" font-weight="bold" text-anchor="middle" transform="rotate(150 50 50)">INDIA</text>
+                <text x="50" y="14" fill="white" font-size="4.5" font-weight="bold" text-anchor="middle" transform="rotate(210 50 50)">JAPAN</text>
+                <text x="50" y="14" fill="white" font-size="4.5" font-weight="bold" text-anchor="middle" transform="rotate(270 50 50)">THAI</text>
+                <text x="50" y="14" fill="white" font-size="4.5" font-weight="bold" text-anchor="middle" transform="rotate(330 50 50)">FRANCE</text>
+
+                <!-- Center Peg -->
+                <circle cx="50" cy="50" r="10" fill="#0f172a" stroke="#334155" stroke-width="2" />
+                <circle cx="50" cy="50" r="4" fill="#a7f3d0" />
+              </svg>
+            </div>
+            
+            <button onclick="window.spinWheel()" id="spin-btn" class="mt-4 px-6 py-2.5 bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 hover:from-indigo-600 hover:to-pink-600 text-white font-bold rounded-xl shadow-lg shadow-indigo-500/25 transition-all transform active:scale-95 flex items-center gap-2 text-xs uppercase tracking-wider">
+              <i data-lucide="rotate-cw" class="w-4 h-4"></i>
+              Spin Roulette
+            </button>
+          </div>
+        </section>
+        
+      </div>
+      
+      <!-- RIGHT PANEL (7 columns): AI Feed, Calendar, & Smart Grocery -->
+      <div class="lg:col-span-7 space-y-8">
+        
+        <!-- INTERACTIVE AI SEARCH & RECIPES FEED -->
+        <section class="glass-card rounded-2xl p-6 relative">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+            <div>
+              <h2 class="text-lg font-bold text-slate-100 flex items-center gap-2">
+                <i data-lucide="chef-hat" class="w-5 h-5 text-indigo-400"></i>
+                Gemini Recipe Generation Feed
+              </h2>
+              <p class="text-xs text-slate-400">Matches ingredients with shelf-life prioritization</p>
+            </div>
+            
+            <div class="relative w-full sm:w-64">
+              <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                <i data-lucide="search" class="w-4 h-4 text-slate-500"></i>
+              </span>
+              <input type="text" id="recipe-search" oninput="window.renderRecipes()" placeholder="Search recipes or ingredients..." class="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors" />
+            </div>
+          </div>
+
+          <!-- Recipe Card Deck -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4" id="recipes-grid">
+            <!-- Cards rendered dynamically -->
+          </div>
+          
+          <div id="recipe-feed-loader" class="hidden absolute inset-0 bg-slate-950/80 backdrop-blur-sm z-10 flex flex-col items-center justify-center rounded-2xl gap-3">
+            <div class="w-12 h-12 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin"></div>
+            <p class="text-xs font-bold text-indigo-400 uppercase tracking-widest animate-pulse" id="loader-message">Consulting culinary brain...</p>
+          </div>
+        </section>
+
+        <!-- WEEKLY CALENDAR PLANNER -->
+        <section class="glass-card rounded-2xl p-6 relative">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-lg font-bold text-slate-100 flex items-center gap-2">
+                <i data-lucide="calendar" class="w-5 h-5 text-indigo-400"></i>
+                Weekly Meal Planner Calendar
+              </h2>
+              <p class="text-xs text-slate-400">Schedule meals to generate live deficits</p>
+            </div>
+            <button onclick="window.clearCalendar()" class="px-2.5 py-1 rounded text-[10px] font-bold border border-slate-800 hover:bg-slate-900 text-rose-400 transition-colors flex items-center gap-1">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              Clear
+            </button>
+          </div>
+
+          <!-- 7-Day Workspace Row Grid -->
+          <div class="grid grid-cols-1 gap-2.5" id="weekly-scheduler-grid">
+            <!-- Days rendered dynamically -->
+          </div>
+        </section>
+
+        <!-- LIVE SMART GROCERY LIST -->
+        <section class="glass-card rounded-2xl p-6 relative">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-lg font-bold text-slate-100 flex items-center gap-2">
+                <i data-lucide="shopping-basket" class="w-5 h-5 text-teal-400"></i>
+                Aisle-Sorted Smart Grocery Manifest
+              </h2>
+              <p class="text-xs text-slate-400">Ingredients needed minus pantry stock</p>
+            </div>
+            <button onclick="window.restockChecked()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-slate-950 transition-all shadow-md shadow-emerald-500/10 flex items-center gap-1.5" id="restock-btn">
+              <i data-lucide="check" class="w-4 h-4"></i>
+              Restock Purchased
+            </button>
+          </div>
+
+          <div class="p-4 rounded-xl bg-slate-950/40 border border-slate-850 min-h-[100px]">
+            <div id="grocery-aisles-container" class="space-y-4">
+              <!-- Aisle groups dynamically generated -->
+            </div>
+          </div>
+        </section>
+        
+      </div>
+      
+    </div>
+  </main>
+
+  <!-- ================= DIALOGS & OVERLAYS ================= -->
+
+  <!-- AUTHENTICATION DIALOG -->
+  <div id="auth-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/75 backdrop-blur-md transition-opacity">
+    <div class="glass-card w-full max-w-sm p-6 rounded-2xl border border-slate-800 shadow-2xl mx-4 relative">
+      <button onclick="window.closeModal('auth-modal')" class="absolute top-4 right-4 text-slate-400 hover:text-slate-200">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+      <div class="mb-4">
+        <h3 class="text-lg font-extrabold text-slate-100 flex items-center gap-2">
+          <i data-lucide="fingerprint" class="w-5 h-5 text-teal-400"></i>
+          Gourmet Identity
+        </h3>
+        <p class="text-xs text-slate-400">Firebase user profile dashboard</p>
+      </div>
+      
+      <div id="auth-signed-in" class="hidden space-y-4">
+        <div class="flex items-center gap-3 bg-slate-950/70 p-3 rounded-lg border border-slate-850">
+          <div class="w-10 h-10 rounded-full bg-gradient-to-r from-teal-500 to-emerald-500 flex items-center justify-center text-slate-950 font-bold" id="user-avatar-initials">
+            G
+          </div>
+          <div>
+            <div class="text-sm font-bold text-slate-200" id="user-email-text">guest@nourishai.com</div>
+            <div class="text-[10px] text-teal-400 flex items-center gap-1 font-semibold">
+              <span class="w-1.5 h-1.5 rounded-full bg-teal-400 animate-ping"></span>
+              Synchronized Session
+            </div>
+          </div>
+        </div>
+        <button onclick="window.handleLogout()" class="w-full py-2.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-md transition-all active:scale-[0.98]">
+          Sign Out of Account
+        </button>
+      </div>
+      
+      <div id="auth-signed-out" class="space-y-3.5">
+        <p class="text-xs text-slate-400">Authenticate to sync pantry & weekly meal plans directly to Firestore.</p>
+        
+        <!-- Google Sign-In Button -->
+        <button onclick="window.handleGoogleLogin()" class="w-full py-2 bg-slate-900 border border-slate-800 hover:bg-slate-800 hover:border-slate-700 text-slate-200 text-xs font-bold rounded-lg shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-2 mb-2">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+            <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+            <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l3.66-2.85z" fill="#FBBC05"/>
+            <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.85c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+          </svg>
+          Sign in with Google
+        </button>
+
+        <div class="relative flex py-1 items-center">
+          <div class="flex-grow border-t border-slate-850"></div>
+          <span class="flex-shrink mx-3 text-[9px] font-bold text-slate-500 uppercase">Or Email login</span>
+          <div class="flex-grow border-t border-slate-850"></div>
+        </div>
+
+        <div>
+          <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Email Address</label>
+          <input type="email" id="auth-email-input" placeholder="chef@nourishai.com" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-teal-500 transition-colors" />
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Password</label>
+          <input type="password" id="auth-password-input" placeholder="••••••••" class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-teal-500 transition-colors" />
+        </div>
+        
+        <button onclick="window.handleFirebaseLogin()" class="w-full py-2 bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-600 hover:to-emerald-600 text-slate-950 text-xs font-bold rounded-lg shadow-md transition-all active:scale-[0.98]">
+          Sign In / Register with Email
+        </button>
+        
+        <div class="relative flex py-2 items-center">
+          <div class="flex-grow border-t border-slate-850"></div>
+          <span class="flex-shrink mx-3 text-[9px] font-bold text-slate-500 uppercase">Or Sandbox Demo</span>
+          <div class="flex-grow border-t border-slate-850"></div>
+        </div>
+        
+        <button onclick="window.handleGuestLogin()" class="w-full py-2 bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-300 text-xs font-semibold rounded-lg shadow-md transition-all active:scale-[0.98]">
+          Sign In as Guest (Simulated)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- API SETTINGS DIALOG -->
+  <div id="settings-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/75 backdrop-blur-md transition-opacity">
+    <div class="glass-card w-full max-w-lg p-6 rounded-2xl border border-slate-800 shadow-2xl mx-4 relative">
+      <button onclick="window.closeModal('settings-modal')" class="absolute top-4 right-4 text-slate-400 hover:text-slate-200">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+      <div class="mb-4 flex items-center gap-2">
+        <i data-lucide="settings" class="w-5 h-5 text-indigo-400"></i>
+        <div>
+          <h3 class="text-lg font-bold text-slate-100">Developer Integrations</h3>
+          <p class="text-xs text-slate-400">Connect Google Cloud API stack keys</p>
+        </div>
+      </div>
+      
+      <div class="space-y-4">
+        <div>
+          <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center justify-between">
+            <span>Google Gemini API Key</span>
+            <span class="text-indigo-400 font-semibold normal-case">gemini-1.5-flash</span>
+          </label>
+          <input type="password" id="gemini-key-input" placeholder="AIzaSy..." class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors" />
+          <p class="text-[9px] text-slate-400 mt-1">Acquired from Google AI Studio. Authorizes recipe generation and substitution.</p>
+        </div>
+        
+        <hr class="border-slate-850" />
+        
+        <div>
+          <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Firebase Configuration JSON</label>
+          <textarea id="firebase-config-input" rows="4" placeholder='{&#10;  "apiKey": "...",&#10;  "authDomain": "...",&#10;  "projectId": "..."&#10;}' class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-[10px] font-mono text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors"></textarea>
+          <p class="text-[9px] text-slate-400 mt-1">Insert Firebase Web Client configuration. Synchronizes documents to cloud Firestore.</p>
+        </div>
+        
+        <div class="flex justify-end gap-3 pt-2">
+          <button onclick="window.clearAPIKeys()" class="px-3 py-2 text-xs font-bold text-rose-400 hover:bg-rose-950/20 border border-rose-900/30 rounded-lg transition-colors">
+            Reset Configuration
+          </button>
+          <button onclick="window.saveAPIKeys()" class="px-4 py-2 text-xs font-bold text-slate-950 bg-gradient-to-r from-indigo-400 to-purple-500 hover:from-indigo-500 hover:to-purple-600 rounded-lg shadow-md transition-all active:scale-[0.98]">
+            Save Credentials
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RECIPE DETAIL & SUBSTITUTION DIALOG -->
+  <div id="recipe-detail-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/75 backdrop-blur-md transition-opacity">
+    <div class="glass-card w-full max-w-2xl p-6 rounded-2xl border border-slate-850 shadow-2xl mx-4 relative max-h-[90vh] overflow-y-auto">
+      <button onclick="window.closeModal('recipe-detail-modal')" class="absolute top-4 right-4 text-slate-400 hover:text-slate-200">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+      
+      <div id="recipe-modal-content">
+        <!-- Dynamic content mapped from active recipe -->
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toast-container" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- ================= CORE STATE MODULE ================= -->
+  <script type="module">
+    import { GoogleGenerativeAI } from 'https://esm.run/@google/generative-ai';
+
+    // Preset data for rapid demo
+    const DEFAULT_RECIPES = [
+      {
+        id: "r1",
+        name: "Tuscan Tomato Garlic Pasta",
+        country: "Italy",
+        description: "A rustic Italian pasta dish tossed in a vibrant sauce of fresh tomatoes, aromatic garlic, olive oil, and fresh basil.",
+        cookTime: "20 mins",
+        difficulty: "Easy",
+        ingredients: [
+          { name: "Pasta", qty: 250, unit: "g", category: "Staples" },
+          { name: "Tomatoes", qty: 4, unit: "pcs", category: "Produce" },
+          { name: "Garlic", qty: 4, unit: "cloves", category: "Produce" },
+          { name: "Olive Oil", qty: 2, unit: "tbsp", category: "Staples" },
+          { name: "Basil", qty: 10, unit: "g", category: "Produce" }
+        ],
+        steps: [
+          "Boil the pasta in salted water until al dente.",
+          "Sauté minced garlic in olive oil until golden and fragrant.",
+          "Add chopped tomatoes and simmer until they soften and form a sauce.",
+          "Toss the pasta into the sauce, top with fresh basil, and serve."
+        ]
+      },
+      {
+        id: "r2",
+        name: "Spicy Thai Basil Chicken",
+        country: "Thailand",
+        description: "Known locally as Pad Kra Prow, this is a fiery stir-fry featuring minced chicken, fresh holy basil, garlic, and red chilies.",
+        cookTime: "15 mins",
+        difficulty: "Easy",
+        ingredients: [
+          { name: "Chicken", qty: 300, unit: "g", category: "Meat" },
+          { name: "Basil", qty: 30, unit: "g", category: "Produce" },
+          { name: "Garlic", qty: 3, unit: "cloves", category: "Produce" },
+          { name: "Chili", qty: 2, unit: "pcs", category: "Produce" },
+          { name: "Soy Sauce", qty: 2, unit: "tbsp", category: "Staples" }
+        ],
+        steps: [
+          "Pound garlic and chilies into a rough paste using a mortar.",
+          "Sauté the garlic-chili paste in a hot wok until fragrant.",
+          "Add the chicken and stir-fry until cooked through.",
+          "Stir in soy sauce, then toss in the basil leaves until wilted, and serve hot."
+        ]
+      },
+      {
+        id: "r3",
+        name: "Classic Butter Chicken",
+        country: "India",
+        description: "A rich, velvety Indian classic where tender chicken pieces are simmered in an aromatic butter, tomato, and cream sauce.",
+        cookTime: "35 mins",
+        difficulty: "Medium",
+        ingredients: [
+          { name: "Chicken", qty: 400, unit: "g", category: "Meat" },
+          { name: "Butter", qty: 50, unit: "g", category: "Dairy" },
+          { name: "Tomato Paste", qty: 100, unit: "g", category: "Staples" },
+          { name: "Cream", qty: 50, unit: "ml", category: "Dairy" },
+          { name: "Garam Masala", qty: 1, unit: "tbsp", category: "Staples" }
+        ],
+        steps: [
+          "Marinate chicken in spices and pan-sear until lightly browned.",
+          "Melt butter in the pan, add tomato paste and cook down.",
+          "Stir in cream and garam masala, simmer on low heat.",
+          "Return chicken to the sauce and simmer for 10 minutes until tender."
+        ]
+      },
+      {
+        id: "r4",
+        name: "Chicken Teriyaki Bowl",
+        country: "Japan",
+        description: "Crispy pan-fried chicken coated in a shiny, sweet-and-savory teriyaki glaze, served over fluffy white rice.",
+        cookTime: "25 mins",
+        difficulty: "Easy",
+        ingredients: [
+          { name: "Chicken", qty: 350, unit: "g", category: "Meat" },
+          { name: "Soy Sauce", qty: 3, unit: "tbsp", category: "Staples" },
+          { name: "Mirin", qty: 2, unit: "tbsp", category: "Staples" },
+          { name: "Sugar", qty: 1, unit: "tbsp", category: "Staples" },
+          { name: "Rice", qty: 200, unit: "g", category: "Staples" }
+        ],
+        steps: [
+          "Cook the rice according to package directions.",
+          "Whisk soy sauce, mirin, and sugar together to make teriyaki sauce.",
+          "Pan-fry chicken in a hot skillet until cooked and crispy.",
+          "Pour sauce over chicken, simmer until glaze thickens, slice and serve over rice."
+        ]
+      },
+      {
+        id: "r5",
+        name: "Mexican Chicken Quesadillas",
+        country: "Mexico",
+        description: "Crispy grilled tortillas packed with spiced chicken, melted cheese, and fresh salsa, perfect for a quick snack or meal.",
+        cookTime: "15 mins",
+        difficulty: "Easy",
+        ingredients: [
+          { name: "Chicken", qty: 200, unit: "g", category: "Meat" },
+          { name: "Tortilla", qty: 2, unit: "pcs", category: "Staples" },
+          { name: "Cheese", qty: 100, unit: "g", category: "Dairy" },
+          { name: "Salsa", qty: 4, unit: "tbsp", category: "Staples" },
+          { name: "Cilantro", qty: 5, unit: "g", category: "Produce" }
+        ],
+        steps: [
+          "Cook shredded chicken with taco seasoning.",
+          "Place a tortilla in a skillet, sprinkle half with cheese and chicken.",
+          "Fold tortilla over, cook until golden and cheese is melted.",
+          "Slice into wedges, serve with salsa and fresh chopped cilantro."
+        ]
+      }
+    ];
+
+    const MOCK_SUBSTITUTIONS = {
+      "basil": { substitute: "Parsley or Oregano", tip: "Use dried oregano from your Staples pantry or fresh parsley to mimic the herbal notes, adding it at the very end of cooking." },
+      "chili": { substitute: "Black Pepper or Cayenne", tip: "Add 1/4 teaspoon of ground cayenne pepper to the chicken sauté to restore the heat profile of the stir fry." },
+      "basil leaf": { substitute: "Cilantro", tip: "Substitute with fresh cilantro leaves to maintain a fresh green appearance and citrus-herbal aroma." },
+      "garam masala": { substitute: "Curry Powder", tip: "Substitute with curry powder and a pinch of ground cinnamon to approximate the warm, sweet-spiced depth." },
+      "cream": { substitute: "Whole Milk + Butter", tip: "Whisk 3 tbsp milk with 1 tbsp melted butter to match the rich fat content required for the gravy sauce." },
+      "tomato paste": { substitute: "Tomato Salsa", tip: "Blend salsa until smooth and simmer slightly longer to cook off extra acidity and moisture." },
+      "butter": { substitute: "Olive Oil", tip: "Use equal parts olive oil to cook the aromatics, giving a lighter Mediterranean finish." },
+      "mirin": { substitute: "White Wine + Sugar", tip: "Mix 2 tbsp dry white wine or white vinegar with 1/2 tsp sugar to simulate the sweet acidity of mirin." },
+      "sugar": { substitute: "Honey", tip: "Drizzle honey instead, using slightly less as it is sweeter than refined sugar." },
+      "rice": { substitute: "Quinoa", tip: "Use quinoa for a higher protein base, boiling it in broth for 15 minutes before serving." },
+      "tortilla": { substitute: "Pita Bread", tip: "Warm pita bread and stuff it with the cheese and chicken, grilling both sides until toasted." },
+      "salsa": { substitute: "Chopped Tomatoes + Lemon Juice", tip: "Toss diced fresh tomatoes with a squeeze of lemon and pinch of salt to create a quick pico de gallo substitute." },
+      "cilantro": { substitute: "Parsley", tip: "Substitute fresh parsley for a similar green color without the distinct soapy cilantro note." }
+    };
+
+    function getFutureDate(days) {
+      const d = new Date();
+      d.setDate(d.getDate() + days);
+      return d.toISOString().split('T')[0];
+    }
+
+    const DEFAULT_PANTRY = [
+      { id: "p1", name: "Chicken", qty: 1000, unit: "g", category: "Meat", expiresAt: getFutureDate(2) }, 
+      { id: "p2", name: "Pasta", qty: 500, unit: "g", category: "Staples", expiresAt: getFutureDate(15) }, 
+      { id: "p3", name: "Tomatoes", qty: 6, unit: "pcs", category: "Produce", expiresAt: getFutureDate(1) }, 
+      { id: "p4", name: "Garlic", qty: 10, unit: "cloves", category: "Produce", expiresAt: getFutureDate(8) }, 
+      { id: "p5", name: "Olive Oil", qty: 250, unit: "ml", category: "Staples", expiresAt: getFutureDate(30) },
+      { id: "p6", name: "Soy Sauce", qty: 150, unit: "ml", category: "Staples", expiresAt: getFutureDate(45) },
+      { id: "p7", name: "Cheese", qty: 200, unit: "g", category: "Dairy", expiresAt: getFutureDate(3) }
+    ];
+
+    // Main App Reactive State Single Source of Truth
+    const state = {
+      user: null, 
+      pantry: [],
+      recipes: [],
+      mealPlan: {
+        Monday: null, Tuesday: null, Wednesday: null, Thursday: null, Friday: null, Saturday: null, Sunday: null
+      },
+      groceryList: [],
+      selectedCountry: null,
+      apiKeyGemini: '',
+      firebaseConfig: null,
+      loading: {
+        gemini: false,
+        roulette: false
+      },
+      substitutionResult: null, 
+      activeRecipeDetail: null,
+      currentWheelAngle: 0
+    };
+
+    // Synthesize tick sound using Web Audio API
+    function playClickSound() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(900, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(150, ctx.currentTime + 0.04);
+        
+        gain.gain.setValueAtTime(0.04, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.005, ctx.currentTime + 0.04);
+        
+        osc.start();
+        osc.stop(ctx.currentTime + 0.04);
+      } catch (e) {
+        console.warn('Audio Context interaction blocked or unsupported');
+      }
+    }
+
+    function playVictorySound() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const now = ctx.currentTime;
+        const notes = [261.63, 329.63, 392.00, 523.25]; // C4, E4, G4, C5
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+          gain.gain.setValueAtTime(0.06, now + idx * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.005, now + idx * 0.08 + 0.12);
+          osc.start(now + idx * 0.08);
+          osc.stop(now + idx * 0.08 + 0.12);
+        });
+      } catch (e) {
+        console.warn('Victory audio blocked');
+      }
+    }
+
+    // Standard Toasts Trigger
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = `flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg border backdrop-blur-md transition-all duration-300 transform translate-y-2 opacity-0 text-xs font-semibold pointer-events-auto ${
+        type === 'success' 
+          ? 'bg-emerald-950/90 border-emerald-500/20 text-emerald-300' 
+          : type === 'error'
+          ? 'bg-rose-950/90 border-rose-500/20 text-rose-300'
+          : 'bg-indigo-950/90 border-indigo-500/20 text-indigo-300'
+      }`;
+      
+      let icon = 'info';
+      if (type === 'success') icon = 'check-circle';
+      if (type === 'error') icon = 'alert-triangle';
+      
+      toast.innerHTML = `
+        <i data-lucide="${icon}" class="w-4 h-4 flex-shrink-0"></i>
+        <span>${message}</span>
+      `;
+      
+      container.appendChild(toast);
+      lucide.createIcons();
+      
+      setTimeout(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      }, 10);
+      
+      setTimeout(() => {
+        toast.classList.add('translate-y-2', 'opacity-0');
+        setTimeout(() => toast.remove(), 300);
+      }, 3500);
+    }
+
+    // Modal Helpers
+    function openModal(id) {
+      const modal = document.getElementById(id);
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        // Render content inside Detail Modal if dynamic
+        if (id === 'recipe-detail-modal' && state.activeRecipeDetail) {
+          renderRecipeDetailContent();
+        }
+      }
+    }
+
+    function closeModal(id) {
+      const modal = document.getElementById(id);
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (id === 'recipe-detail-modal') {
+          state.substitutionResult = null;
+        }
+      }
+    }
+
+    // Expose modallers globally
+    window.openModal = openModal;
+    window.closeModal = closeModal;
+
+    // Helper: Days remaining calculator
+    function getDaysRemaining(expiresAtStr) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const expDate = new Date(expiresAtStr);
+      expDate.setHours(0, 0, 0, 0);
+      const diffTime = expDate - today;
+      return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    }
+
+    // Helper: Expiry metadata
+    function getExpiryMetadata(expiresAtStr) {
+      const days = getDaysRemaining(expiresAtStr);
+      let color = 'bg-emerald-500';
+      let text = `${days} days left`;
+      let percent = Math.min(100, Math.max(0, (days / 7) * 100));
+      
+      if (days < 0) {
+        color = 'bg-rose-600 animate-pulse';
+        text = `Expired ${Math.abs(days)}d ago`;
+        percent = 100;
+      } else if (days === 0) {
+        color = 'bg-rose-500 animate-pulse';
+        text = 'Expires today!';
+        percent = 100;
+      } else if (days <= 3) {
+        color = 'bg-amber-500';
+        text = `${days}d left (critical)`;
+        percent = (days / 7) * 100;
+      }
+      
+      return { days, color, text, percent };
+    }
+
+    // String ingredient matching helper
+    function matchPantryItem(reqName) {
+      const reqLower = reqName.toLowerCase().trim();
+      return state.pantry.find(p => {
+        const pLower = p.name.toLowerCase().trim();
+        return pLower.includes(reqLower) || reqLower.includes(pLower);
+      });
+    }
+
+    // Score calculations
+    function calculateMatchScore(recipe) {
+      if (!recipe.ingredients || recipe.ingredients.length === 0) return 0;
+      let matched = 0;
+      recipe.ingredients.forEach(req => {
+        const pItem = matchPantryItem(req.name);
+        if (pItem && pItem.qty > 0) {
+          matched++;
+        }
+      });
+      return Math.round((matched / recipe.ingredients.length) * 100);
+    }
+
+    function getRecipePriorityScore(recipe) {
+      const matchScore = calculateMatchScore(recipe);
+      let ecoBoost = 0;
+      recipe.ingredients.forEach(req => {
+        const pItem = matchPantryItem(req.name);
+        if (pItem) {
+          const days = getDaysRemaining(pItem.expiresAt);
+          if (days >= 0 && days <= 3) {
+            ecoBoost += (4 - days) * 10; // Boost expiring ingredients (max +40)
+          }
+        }
+      });
+      return {
+        total: matchScore + ecoBoost,
+        matchScore,
+        ecoBoost
+      };
+    }
+
+    // Grocery Subtraction Aggregator
+    function calculateGroceryList() {
+      const reqs = {};
+      
+      // 1. Sum ingredients from planned days
+      Object.values(state.mealPlan).forEach(recipe => {
+        if (recipe && recipe.ingredients) {
+          recipe.ingredients.forEach(ing => {
+            const key = ing.name.toLowerCase().trim();
+            if (!reqs[key]) {
+              reqs[key] = {
+                name: ing.name,
+                qty: 0,
+                unit: ing.unit || '',
+                category: ing.category || 'Staples'
+              };
+            }
+            reqs[key].qty += Number(ing.qty) || 0;
+          });
+        }
+      });
+      
+      // 2. Subtract quantities available in the pantry
+      const list = [];
+      Object.keys(reqs).forEach(key => {
+        const req = reqs[key];
+        const pItem = matchPantryItem(req.name);
+        
+        let deficit = req.qty;
+        if (pItem) {
+          deficit = req.qty - pItem.qty;
+        }
+        
+        if (deficit > 0) {
+          list.push({
+            name: req.name,
+            qty: deficit,
+            unit: req.unit,
+            category: req.category,
+            checked: false
+          });
+        }
+      });
+      
+      return list;
+    }
+
+    function recalculateGroceryList() {
+      const freshList = calculateGroceryList();
+      // Retain checked boxes
+      freshList.forEach(item => {
+        const oldItem = state.groceryList.find(g => g.name.toLowerCase() === item.name.toLowerCase());
+        if (oldItem) {
+          item.checked = oldItem.checked;
+        }
+      });
+      state.groceryList = freshList;
+    }
+
+    // Central Data Synchronization Hook
+    async function syncData() {
+      // Deprecated: Sync is now handled atomically via Firestore transactions on individual collection documents.
+    }
+
+    function updateState(changes) {
+      Object.assign(state, changes);
+      render();
+    }
+
+    // ================= RENDERING LOOPS =================
+
+    function renderPantry() {
+      const container = document.getElementById('pantry-items-list');
+      const countBadge = document.getElementById('pantry-count');
+      
+      // Sort pantry items by urgency (closest shelf life first)
+      state.pantry.sort((a, b) => getDaysRemaining(a.expiresAt) - getDaysRemaining(b.expiresAt));
+      
+      countBadge.innerText = `${state.pantry.length} items`;
+      
+      if (state.pantry.length === 0) {
+        container.innerHTML = `
+          <div class="flex flex-col items-center justify-center py-8 text-center text-slate-500 border border-dashed border-slate-800 rounded-xl bg-slate-950/20">
+            <i data-lucide="scale" class="w-8 h-8 mb-2 text-slate-600"></i>
+            <p class="text-xs">Your pantry is empty.</p>
+            <p class="text-[10px] mt-0.5 text-slate-600">Add ingredients to calculate recipe match rates.</p>
+          </div>
+        `;
+        lucide.createIcons();
+        return;
+      }
+      
+      container.innerHTML = state.pantry.map(item => {
+        const { color, text, percent } = getExpiryMetadata(item.expiresAt);
+        
+        let catIcon = 'package';
+        if (item.category === 'Produce') catIcon = 'apple';
+        if (item.category === 'Meat') catIcon = 'drumstick';
+        if (item.category === 'Dairy') catIcon = 'milk';
+        
+        return `
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/60 border border-slate-850 hover:border-slate-800 transition-all">
+            <div class="flex-grow mr-4">
+              <div class="flex items-center gap-2">
+                <i data-lucide="${catIcon}" class="w-3.5 h-3.5 text-slate-400"></i>
+                <span class="text-xs font-bold text-slate-200">${item.name}</span>
+                <span class="text-[10px] text-slate-500 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-850">${item.qty} ${item.unit}</span>
+              </div>
+              <div class="mt-2 w-full">
+                <div class="flex items-center justify-between text-[9px] text-slate-400 font-medium mb-0.5">
+                  <span>Freshness Bar</span>
+                  <span class="font-semibold">${text}</span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden border border-slate-900">
+                  <div class="h-full rounded-full ${color}" style="width: ${percent}%"></div>
+                </div>
+              </div>
+            </div>
+            <button onclick="window.deletePantryItem('${item.id}')" class="p-1.5 rounded-lg border border-slate-850 hover:border-rose-900 hover:bg-rose-950/30 text-slate-500 hover:text-rose-400 transition-colors">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+        `;
+      }).join('');
+      
+      lucide.createIcons();
+    }
+
+    function renderRecipes() {
+      const grid = document.getElementById('recipes-grid');
+      const searchVal = document.getElementById('recipe-search').value.toLowerCase();
+      
+      // Filter recipes based on Search and Selected Country
+      let filtered = state.recipes.filter(recipe => {
+        const matchesSearch = recipe.name.toLowerCase().includes(searchVal) || 
+                              recipe.ingredients.some(i => i.name.toLowerCase().includes(searchVal));
+        
+        const matchesCountry = !state.selectedCountry || state.selectedCountry === 'All' || recipe.country === state.selectedCountry;
+        
+        return matchesSearch && matchesCountry;
+      });
+      
+      // Sort recipes by aggregate score (Match % + Eco expiration priority)
+      filtered.sort((a, b) => {
+        const scoreA = getRecipePriorityScore(a);
+        const scoreB = getRecipePriorityScore(b);
+        return scoreB.total - scoreA.total;
+      });
+      
+      if (filtered.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-2 flex flex-col items-center justify-center py-12 text-center text-slate-500 border border-dashed border-slate-800 rounded-2xl bg-slate-950/20">
+            <i data-lucide="chef-hat" class="w-10 h-10 mb-2 text-slate-650"></i>
+            <p class="text-sm font-semibold">No recipes found</p>
+            <p class="text-xs mt-1 text-slate-650">Try broadening your search or adjust the Country Matrix filter.</p>
+          </div>
+        `;
+        lucide.createIcons();
+        return;
+      }
+      
+      grid.innerHTML = filtered.map(recipe => {
+        const { matchScore, ecoBoost } = getRecipePriorityScore(recipe);
+        
+        let scoreColor = 'bg-rose-500/20 text-rose-300 border-rose-500/30';
+        if (matchScore >= 80) scoreColor = 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30';
+        else if (matchScore >= 40) scoreColor = 'bg-amber-500/20 text-amber-300 border-amber-500/30';
+        
+        return `
+          <div class="glass-card glass-card-hover rounded-xl p-4 flex flex-col justify-between transition-all">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="text-[9px] font-bold px-2 py-0.5 rounded bg-indigo-950/50 border border-indigo-500/30 text-indigo-300 uppercase tracking-wider">${recipe.country}</span>
+                <span class="text-[9px] font-bold px-2 py-0.5 rounded border ${scoreColor}">${matchScore}% Match</span>
+              </div>
+              <h3 class="text-sm font-bold text-slate-100 line-clamp-1 mb-1.5">${recipe.name}</h3>
+              <p class="text-[11px] text-slate-400 line-clamp-2 leading-relaxed mb-3">${recipe.description}</p>
+            </div>
+            
+            <div class="space-y-3">
+              <div class="flex items-center justify-between text-[10px] text-slate-400">
+                <span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5"></i> ${recipe.cookTime}</span>
+                <span class="flex items-center gap-1"><i data-lucide="gauge" class="w-3.5 h-3.5"></i> ${recipe.difficulty}</span>
+              </div>
+              
+              <!-- Eco boost tag if expiring items are used -->
+              ${ecoBoost > 0 
+                ? `<div class="flex items-center gap-1.5 px-2 py-1 rounded bg-emerald-950/50 border border-emerald-500/20 text-emerald-400 text-[10px] font-bold">
+                     <i data-lucide="leaf" class="w-3.5 h-3.5"></i>
+                     Eco-Usage Priority Boosted!
+                   </div>`
+                : ''
+              }
+              
+              <button onclick="window.viewRecipeDetails('${recipe.id}')" class="w-full py-1.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1">
+                View & Schedule
+                <i data-lucide="arrow-right" class="w-3 h-3"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      
+      lucide.createIcons();
+    }
+
+    function renderCalendar() {
+      const container = document.getElementById('weekly-scheduler-grid');
+      const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+      
+      container.innerHTML = days.map(day => {
+        const recipe = state.mealPlan[day];
+        
+        if (recipe) {
+          const matchScore = calculateMatchScore(recipe);
+          return `
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between p-3 rounded-xl bg-indigo-950/20 border border-indigo-950 shadow-inner gap-3">
+              <div class="flex items-center gap-3">
+                <span class="w-10 text-center text-xs font-black uppercase text-indigo-400 bg-slate-950 border border-indigo-500/20 py-1 rounded">${day.substring(0, 3)}</span>
+                <div>
+                  <h4 class="text-xs font-bold text-slate-200 line-clamp-1">${recipe.name}</h4>
+                  <p class="text-[10px] text-slate-400 flex items-center gap-2">
+                    <span>${recipe.country}</span> • 
+                    <span>${recipe.cookTime}</span> •
+                    <span class="text-emerald-400 font-semibold">${matchScore}% Ingredients Owned</span>
+                  </p>
+                </div>
+              </div>
+              <button onclick="window.removeMeal('${day}')" class="self-end sm:self-auto p-1.5 rounded-lg border border-slate-850 hover:border-rose-900 hover:bg-rose-950/20 text-slate-500 hover:text-rose-400 transition-colors">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          `;
+        } else {
+          return `
+            <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/30 border border-dashed border-slate-850 hover:border-slate-800 transition-colors">
+              <div class="flex items-center gap-3">
+                <span class="w-10 text-center text-xs font-semibold text-slate-500 bg-slate-950 border border-slate-900 py-1 rounded">${day.substring(0, 3)}</span>
+                <span class="text-xs text-slate-500 italic">No meal scheduled</span>
+              </div>
+              <button onclick="document.getElementById('recipe-search').focus(); showToast('Select a recipe in the feed to schedule', 'info');" class="px-2 py-1 text-[10px] font-bold text-indigo-400 hover:text-indigo-300 border border-indigo-550/20 rounded hover:bg-indigo-950/20 transition-all">
+                + Schedule Meal
+              </button>
+            </div>
+          `;
+        }
+      }).join('');
+      
+      lucide.createIcons();
+    }
+
+    function renderGroceryList() {
+      const container = document.getElementById('grocery-aisles-container');
+      const restockBtn = document.getElementById('restock-btn');
+      
+      if (state.groceryList.length === 0) {
+        container.innerHTML = `
+          <div class="flex flex-col items-center justify-center py-6 text-center text-slate-500">
+            <i data-lucide="check-circle" class="w-8 h-8 mb-2 text-emerald-500 animate-bounce"></i>
+            <p class="text-xs font-semibold text-slate-300">Pantry fully stocked for planned meals!</p>
+            <p class="text-[10px] mt-0.5 text-slate-500">No grocery deficits computed.</p>
+          </div>
+        `;
+        restockBtn.classList.add('opacity-50', 'pointer-events-none');
+        lucide.createIcons();
+        return;
+      }
+      
+      restockBtn.classList.remove('opacity-50', 'pointer-events-none');
+      
+      // Categorize into aisles
+      const groups = { Produce: [], Meat: [], Dairy: [], Staples: [] };
+      state.groceryList.forEach(item => {
+        const cat = item.category || 'Staples';
+        if (groups[cat]) groups[cat].push(item);
+        else groups['Staples'].push(item);
+      });
+      
+      container.innerHTML = Object.keys(groups).map(aisle => {
+        const items = groups[aisle];
+        if (items.length === 0) return '';
+        
+        let aisleIcon = 'package';
+        if (aisle === 'Produce') aisleIcon = 'apple';
+        if (aisle === 'Meat') aisleIcon = 'drumstick';
+        if (aisle === 'Dairy') aisleIcon = 'milk';
+        
+        return `
+          <div>
+            <h4 class="text-[10px] font-bold text-slate-400 uppercase tracking-widest border-b border-slate-900 pb-1 mb-2 flex items-center gap-1.5">
+              <i data-lucide="${aisleIcon}" class="w-3.5 h-3.5 text-indigo-400"></i>
+              ${aisle} Aisle
+            </h4>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              ${items.map(item => `
+                <label class="flex items-center justify-between p-2 rounded-lg bg-slate-950 border border-slate-900 hover:border-slate-850 cursor-pointer select-none transition-colors">
+                  <div class="flex items-center gap-2">
+                    <input type="checkbox" ${item.checked ? 'checked' : ''} onchange="window.toggleGroceryItem('${item.name}')" class="rounded border-slate-800 text-teal-600 bg-slate-950 focus:ring-0 focus:ring-offset-0" />
+                    <span class="text-xs ${item.checked ? 'line-through text-slate-500 font-normal' : 'text-slate-200 font-semibold'}">${item.name}</span>
+                  </div>
+                  <span class="text-[10px] text-slate-400 font-bold px-1.5 py-0.5 rounded bg-slate-900 border border-slate-850">${item.qty} ${item.unit}</span>
+                </label>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+      
+      lucide.createIcons();
+    }
+
+    function renderAuth() {
+      const navBtn = document.getElementById('nav-auth-btn');
+      const dbStatus = document.getElementById('db-status');
+      const dbDot = document.getElementById('db-status-dot');
+      const dbText = document.getElementById('db-status-text');
+      
+      const sInDiv = document.getElementById('auth-signed-in');
+      const sOutDiv = document.getElementById('auth-signed-out');
+      
+      if (state.user) {
+        navBtn.innerHTML = `
+          <div class="w-4 h-4 rounded-full bg-teal-400 flex items-center justify-center text-[10px] font-bold text-slate-950">
+            ${state.user.email.charAt(0).toUpperCase()}
+          </div>
+          <span>${state.user.email.split('@')[0]}</span>
+        `;
+        
+        sInDiv.classList.remove('hidden');
+        sOutDiv.classList.add('hidden');
+        document.getElementById('user-email-text').innerText = state.user.email;
+        document.getElementById('user-avatar-initials').innerText = state.user.email.charAt(0).toUpperCase();
+        
+        dbStatus.classList.remove('hidden');
+        if (state.user.uid === 'mock-user-123') {
+          dbDot.className = 'w-2 h-2 rounded-full bg-amber-500';
+          dbText.innerText = 'Mock Auth Local';
+        } else {
+          dbDot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-ping';
+          dbText.innerText = 'Cloud Firestore';
+        }
+      } else {
+        navBtn.innerHTML = `
+          <i data-lucide="user-plus" class="w-4 h-4 text-teal-400"></i>
+          <span>Chef Login</span>
+        `;
+        sInDiv.classList.add('hidden');
+        sOutDiv.classList.remove('hidden');
+        dbStatus.classList.add('hidden');
+      }
+      
+      lucide.createIcons();
+    }
+
+    function renderCountryMatrix() {
+      const container = document.getElementById('country-matrix-container');
+      const nations = ['All', 'Italy', 'Mexico', 'India', 'Japan', 'Thailand', 'France'];
+      
+      container.innerHTML = nations.map(nat => {
+        const isSelected = (!state.selectedCountry && nat === 'All') || (state.selectedCountry === nat);
+        
+        let flag = '🌎';
+        if (nat === 'Italy') flag = '🇮🇹';
+        if (nat === 'Mexico') flag = '🇲🇽';
+        if (nat === 'India') flag = '🇮🇳';
+        if (nat === 'Japan') flag = '🇯🇵';
+        if (nat === 'Thailand') flag = '🇹🇭';
+        if (nat === 'France') flag = '🇫🇷';
+        
+        const style = isSelected 
+          ? 'bg-indigo-500 text-slate-950 font-bold border-indigo-400 shadow-md shadow-indigo-500/10' 
+          : 'bg-slate-950 hover:bg-slate-900 border-slate-850 text-slate-400 hover:text-slate-200';
+          
+        return `
+          <button onclick="window.selectCountry('${nat}')" class="px-3 py-1 border rounded-lg text-xs font-semibold transition-all ${style}">
+            ${flag} ${nat}
+          </button>
+        `;
+      }).join('');
+    }
+
+    // Modal Content Injector
+    function renderRecipeDetailContent() {
+      const container = document.getElementById('recipe-modal-content');
+      const recipe = state.activeRecipeDetail;
+      if (!recipe) return;
+      
+      const { matchScore } = getRecipePriorityScore(recipe);
+      
+      container.innerHTML = `
+        <div class="mb-4">
+          <div class="flex items-center gap-2 mb-1 flex-wrap">
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-950/60 border border-indigo-500/30 text-indigo-300 uppercase tracking-wider">${recipe.country}</span>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-900 border border-slate-850 text-slate-400 uppercase tracking-wider">${recipe.cookTime} Cook Time</span>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-900 border border-slate-850 text-slate-400 uppercase tracking-wider">${recipe.difficulty}</span>
+          </div>
+          <h3 class="text-2xl font-black text-slate-100">${recipe.name}</h3>
+          <p class="text-xs text-slate-400 mt-1 leading-relaxed">${recipe.description}</p>
+        </div>
+        
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
+          
+          <!-- Ingredients Checklists with Substitution Hooks -->
+          <div>
+            <h4 class="text-xs font-bold text-slate-400 uppercase tracking-widest border-b border-slate-900 pb-1.5 mb-3 flex items-center gap-2">
+              <i data-lucide="clipboard-list" class="w-4 h-4 text-indigo-400"></i>
+              Ingredients & Match Engine
+            </h4>
+            <div class="space-y-2">
+              ${recipe.ingredients.map(ing => {
+                const pantryItem = matchPantryItem(ing.name);
+                const hasItem = pantryItem && pantryItem.qty >= ing.qty;
+                
+                if (hasItem) {
+                  return `
+                    <div class="flex items-center justify-between p-2 rounded-lg bg-emerald-950/20 border border-emerald-950/40 text-emerald-300">
+                      <div class="flex items-center gap-2 text-xs font-semibold">
+                        <i data-lucide="check" class="w-4 h-4 text-emerald-400 flex-shrink-0"></i>
+                        <span>${ing.name}</span>
+                      </div>
+                      <span class="text-[10px] font-bold px-1.5 py-0.5 bg-emerald-900/40 border border-emerald-500/20 rounded">In Stock</span>
+                    </div>
+                  `;
+                } else {
+                  return `
+                    <div class="flex items-center justify-between p-2 rounded-lg bg-rose-950/20 border border-rose-950/40 text-rose-300">
+                      <div class="flex items-center gap-2 text-xs font-semibold">
+                        <i data-lucide="alert-circle" class="w-4 h-4 text-rose-400 flex-shrink-0"></i>
+                        <span>${ing.name} <span class="text-[10px] font-normal text-rose-400">(${ing.qty} ${ing.unit} needed)</span></span>
+                      </div>
+                      <button onclick="window.triggerSubstitution('${ing.name}', event)" class="text-[9px] font-bold bg-rose-900/40 hover:bg-rose-900/70 border border-rose-500/20 hover:border-rose-400 text-rose-400 px-2 py-0.5 rounded transition-all flex items-center gap-1">
+                        <i data-lucide="sparkles" class="w-3 h-3"></i>
+                        Find Substitute
+                      </button>
+                    </div>
+                  `;
+                }
+              }).join('')}
+            </div>
+            
+            <!-- AI Substitution Popover container inside modal -->
+            <div id="ai-substitution-container" class="mt-4">
+              <!-- Render substitution popup here if active -->
+            </div>
+          </div>
+          
+          <!-- Recipe steps -->
+          <div>
+            <h4 class="text-xs font-bold text-slate-400 uppercase tracking-widest border-b border-slate-900 pb-1.5 mb-3 flex items-center gap-2">
+              <i data-lucide="cooking-pot" class="w-4 h-4 text-indigo-400"></i>
+              Cooking Instructions
+            </h4>
+            <ol class="space-y-3">
+              ${recipe.steps.map((step, idx) => `
+                <li class="flex gap-2.5 text-xs text-slate-300 leading-relaxed">
+                  <span class="flex-shrink-0 w-5 h-5 rounded-full bg-slate-900 border border-slate-800 text-[10px] font-black text-indigo-400 flex items-center justify-center">${idx + 1}</span>
+                  <span>${step}</span>
+                </li>
+              `).join('')}
+            </ol>
+          </div>
+          
+        </div>
+        
+        <!-- Scheduler action bar -->
+        <div class="mt-6 flex flex-wrap gap-3 items-center justify-between pt-4 border-t border-slate-850">
+          <div class="flex items-center gap-2">
+            <label class="text-xs font-bold text-indigo-400 uppercase tracking-wider">Schedule Meal:</label>
+            <select onchange="window.scheduleMealFromModal('${recipe.id}', this.value)" class="bg-slate-900 border border-slate-800 text-slate-200 text-xs font-bold rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-indigo-500">
+              <option value="">Choose calendar day...</option>
+              <option value="Monday">Monday</option>
+              <option value="Tuesday">Tuesday</option>
+              <option value="Wednesday">Wednesday</option>
+              <option value="Thursday">Thursday</option>
+              <option value="Friday">Friday</option>
+              <option value="Saturday">Saturday</option>
+              <option value="Sunday">Sunday</option>
+            </select>
+          </div>
+          <button onclick="window.closeModal('recipe-detail-modal')" class="px-4 py-2 text-xs font-bold text-slate-400 hover:text-slate-200 border border-slate-800 hover:bg-slate-900 rounded-lg transition-colors">
+            Close Panel
+          </button>
+        </div>
+      `;
+      
+      lucide.createIcons();
+    }
+
+    function renderAIStubPopup() {
+      const container = document.getElementById('ai-substitution-container');
+      if (!container) return;
+      
+      if (!state.substitutionResult) {
+        container.innerHTML = '';
+        return;
+      }
+      
+      const res = state.substitutionResult;
+      
+      if (res.loading) {
+        container.innerHTML = `
+          <div class="p-3.5 rounded-xl border border-indigo-500/20 bg-indigo-950/30 text-indigo-300 flex items-center justify-center gap-2 text-xs">
+            <i data-lucide="loader" class="w-4 h-4 animate-spin text-indigo-400"></i>
+            Consulting AI culinary broker...
+          </div>
+        `;
+      } else {
+        container.innerHTML = `
+          <div class="p-4 rounded-xl border border-indigo-500/20 bg-indigo-950/40 shadow-inner animate-fade-in relative">
+            <button onclick="window.closeSubstitution()" class="absolute top-2 right-2 text-slate-500 hover:text-slate-300">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+            <h5 class="text-[10px] font-black uppercase tracking-wider text-indigo-400 flex items-center gap-1.5 mb-2">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-400 animate-pulse"></i>
+              AI Suggestion for ${res.missing}
+            </h5>
+            <div class="text-xs font-bold text-slate-100 mb-1">
+              Alternative: <span class="text-teal-400 underline decoration-dotted decoration-teal-400">${res.substitute}</span>
+            </div>
+            <p class="text-[11px] text-slate-300 leading-relaxed">${res.tip}</p>
+          </div>
+        `;
+      }
+      
+      lucide.createIcons();
+    }
+
+    function render() {
+      renderPantry();
+      renderRecipes();
+      renderCalendar();
+      renderGroceryList();
+      renderAuth();
+      renderCountryMatrix();
+    }
+
+    // ================= ACTION HANDLERS =================
+
+    window.addPantryItem = async function() {
+      const nameIn = document.getElementById('pantry-name-input');
+      const qtyIn = document.getElementById('pantry-qty-input');
+      const unitIn = document.getElementById('pantry-unit-input');
+      const catIn = document.getElementById('pantry-cat-input');
+      const expIn = document.getElementById('pantry-exp-input');
+      
+      const name = nameIn.value.trim();
+      const qty = Number(qtyIn.value) || 1;
+      const unit = unitIn.value;
+      const category = catIn.value;
+      const expiresAt = expIn.value;
+      
+      if (!name || !expiresAt) {
+        showToast("Invalid inputs", "error");
+        return;
+      }
+      
+      const newItem = {
+        id: 'pantry-' + Date.now(),
+        name: name.charAt(0).toUpperCase() + name.slice(1),
+        qty,
+        unit,
+        category,
+        expiresAt
+      };
+      
+      state.pantry = [...state.pantry, newItem];
+      recalculateGroceryList();
+      updateState({});
+      
+      if (state.user && state.user.uid !== 'mock-user-123' && state.firebaseConfig) {
+        try {
+          const db = firebase.firestore();
+          const docRef = db.collection('users').doc(state.user.uid).collection('pantry').doc(newItem.id);
+          await db.runTransaction(async (transaction) => {
+            transaction.set(docRef, newItem);
+          });
+        } catch (err) {
+          console.error("Firestore transaction error adding pantry item: ", err);
+          showToast("Sync error, local state retained", "error");
+        }
+      } else {
+        localStorage.setItem('nourishai_pantry_mock', JSON.stringify(state.pantry));
+      }
+      
+      nameIn.value = '';
+      qtyIn.value = '1';
+      expIn.value = getFutureDate(7);
+      
+      showToast(`Added ${name} to pantry`, "success");
+    };
+
+    window.deletePantryItem = async function(id) {
+      state.pantry = state.pantry.filter(p => p.id !== id);
+      recalculateGroceryList();
+      updateState({});
+      
+      if (state.user && state.user.uid !== 'mock-user-123' && state.firebaseConfig) {
+        try {
+          const db = firebase.firestore();
+          const docRef = db.collection('users').doc(state.user.uid).collection('pantry').doc(id);
+          await db.runTransaction(async (transaction) => {
+            transaction.delete(docRef);
+          });
+        } catch (err) {
+          console.error("Firestore transaction error deleting pantry item: ", err);
+          showToast("Sync error, local state retained", "error");
+        }
+      } else {
+        localStorage.setItem('nourishai_pantry_mock', JSON.stringify(state.pantry));
+      }
+      showToast("Removed item", "info");
+    };
+
+    window.selectCountry = function(country) {
+      state.selectedCountry = country === 'All' ? null : country;
+      renderCountryMatrix();
+      renderRecipes();
+    };
+
+    window.viewRecipeDetails = function(id) {
+      const recipe = state.recipes.find(r => r.id === id);
+      if (recipe) {
+        state.activeRecipeDetail = recipe;
+        openModal('recipe-detail-modal');
+      }
+    };
+
+    window.scheduleMealFromModal = async function(recipeId, day) {
+      if (!day) return;
+      const recipe = state.recipes.find(r => r.id === recipeId);
+      if (recipe) {
+        state.mealPlan[day] = recipe;
+        recalculateGroceryList();
+        updateState({});
+        closeModal('recipe-detail-modal');
+        
+        if (state.user && state.user.uid !== 'mock-user-123' && state.firebaseConfig) {
+          try {
+            const db = firebase.firestore();
+            const docRef = db.collection('users').doc(state.user.uid).collection('mealplans').doc(day);
+            await db.runTransaction(async (transaction) => {
+              transaction.set(docRef, recipe);
+            });
+          } catch (err) {
+            console.error("Firestore transaction error scheduling meal: ", err);
+            showToast("Sync error, local state retained", "error");
+          }
+        } else {
+          localStorage.setItem('nourishai_mealplans_mock', JSON.stringify(state.mealPlan));
+        }
+        showToast(`Scheduled ${recipe.name} for ${day}`, "success");
+      }
+    };
+
+    window.removeMeal = async function(day) {
+      state.mealPlan[day] = null;
+      recalculateGroceryList();
+      updateState({});
+      
+      if (state.user && state.user.uid !== 'mock-user-123' && state.firebaseConfig) {
+        try {
+          const db = firebase.firestore();
+          const docRef = db.collection('users').doc(state.user.uid).collection('mealplans').doc(day);
+          await db.runTransaction(async (transaction) => {
+            transaction.delete(docRef);
+          });
+        } catch (err) {
+          console.error("Firestore transaction error removing meal: ", err);
+          showToast("Sync error, local state retained", "error");
+        }
+      } else {
+        localStorage.setItem('nourishai_mealplans_mock', JSON.stringify(state.mealPlan));
+      }
+      showToast(`Removed plan for ${day}`, "info");
+    };
+
+    window.clearCalendar = async function() {
+      state.mealPlan = {
+        Monday: null, Tuesday: null, Wednesday: null, Thursday: null, Friday: null, Saturday: null, Sunday: null
+      };
+      recalculateGroceryList();
+      updateState({});
+      
+      if (state.user && state.user.uid !== 'mock-user-123' && state.firebaseConfig) {
+        try {
+          const db = firebase.firestore();
+          const batch = db.batch();
+          ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].forEach(day => {
+            const docRef = db.collection('users').doc(state.user.uid).collection('mealplans').doc(day);
+            batch.delete(docRef);
+          });
+          await batch.commit();
+        } catch (err) {
+          console.error("Firestore batch error clearing calendar: ", err);
+          showToast("Sync error, local state retained", "error");
+        }
+      } else {
+        localStorage.setItem('nourishai_mealplans_mock', JSON.stringify(state.mealPlan));
+      }
+      showToast("Cleared schedule", "info");
+    };
+
+    window.toggleGroceryItem = function(name) {
+      const item = state.groceryList.find(g => g.name.toLowerCase() === name.toLowerCase());
+      if (item) {
+        item.checked = !item.checked;
+        updateState({});
+      }
+    };
+
+    window.restockChecked = async function() {
+      const checked = state.groceryList.filter(g => g.checked);
+      if (checked.length === 0) {
+        showToast("No grocery items checked", "error");
+        return;
+      }
+      
+      const newPantry = [...state.pantry];
+      const itemsToSync = [];
+      
+      checked.forEach(item => {
+        const existing = newPantry.find(p => p.name.toLowerCase() === item.name.toLowerCase());
+        if (existing) {
+          existing.qty += item.qty;
+          existing.expiresAt = getFutureDate(7); // reset expiration
+          itemsToSync.push(existing);
+        } else {
+          const newItem = {
+            id: 'pantry-restock-' + Date.now() + Math.random().toString().substring(2, 6),
+            name: item.name,
+            qty: item.qty,
+            unit: item.unit,
+            category: item.category,
+            expiresAt: getFutureDate(7)
+          };
+          newPantry.push(newItem);
+          itemsToSync.push(newItem);
+        }
+      });
+      
+      state.pantry = newPantry;
+      recalculateGroceryList();
+      updateState({});
+      
+      if (state.user && state.user.uid !== 'mock-user-123' && state.firebaseConfig) {
+        try {
+          const db = firebase.firestore();
+          const batch = db.batch();
+          itemsToSync.forEach(item => {
+            const docRef = db.collection('users').doc(state.user.uid).collection('pantry').doc(item.id);
+            batch.set(docRef, item);
+          });
+          await batch.commit();
+        } catch (err) {
+          console.error("Firestore batch error restocking items: ", err);
+          showToast("Sync error, local state retained", "error");
+        }
+      } else {
+        localStorage.setItem('nourishai_pantry_mock', JSON.stringify(state.pantry));
+      }
+      showToast(`Restocked ${checked.length} items to pantry`, "success");
+    };
+
+    // ================= CULINARY ROULETTE WHEEL ENGINE =================
+
+    window.spinWheel = function() {
+      if (state.loading.roulette) return;
+      
+      const idx = Math.floor(Math.random() * 6);
+      const countries = ['Italy', 'Mexico', 'India', 'Japan', 'Thailand', 'France'];
+      const selected = countries[idx];
+      
+      const sectorCenter = 30 + (idx * 60);
+      const targetRotation = 2160 + (360 - sectorCenter); // 6 full spins
+      
+      state.loading.roulette = true;
+      updateState({});
+      
+      const svg = document.getElementById('roulette-svg');
+      svg.style.transition = 'none';
+      svg.style.transform = `rotate(${state.currentWheelAngle || 0}deg)`;
+      
+      // Force repaint
+      svg.getBoundingClientRect();
+      
+      svg.style.transition = 'transform 4000ms cubic-bezier(0.1, 0.8, 0.1, 1)';
+      svg.style.transform = `rotate(${targetRotation}deg)`;
+      state.currentWheelAngle = targetRotation % 360;
+      
+      // Ticking sound decelerating
+      let elapsed = 0;
+      let delay = 60;
+      function tick() {
+        if (elapsed >= 4000) return;
+        playClickSound();
+        elapsed += delay;
+        delay = 60 + (elapsed / 4000) * 350;
+        setTimeout(tick, delay);
+      }
+      tick();
+      
+      setTimeout(() => {
+        state.loading.roulette = false;
+        state.selectedCountry = selected;
+        playVictorySound();
+        showToast(`Roulette landed on ${selected}! Compiling AI recipe...`, 'info');
+        generateRouletteRecipe(selected);
+      }, 4000);
+    };
+
+    async function generateRouletteRecipe(country) {
+      // Toggle loader screen on recipe feed
+      const loader = document.getElementById('recipe-feed-loader');
+      const loaderMsg = document.getElementById('loader-message');
+      loader.classList.remove('hidden');
+      loaderMsg.innerText = `Consulting Gemini AI for ${country} recipe...`;
+      
+      const pantryListStr = state.pantry.map(p => `${p.name} (${p.qty} ${p.unit})`).join(', ');
+      
+      if (state.apiKeyGemini) {
+        try {
+          const genAI = new GoogleGenerativeAI(state.apiKeyGemini);
+          const model = genAI.getGenerativeModel({
+            model: "gemini-1.5-flash",
+            generationConfig: { responseMimeType: "application/json" },
+            systemInstruction: "You are a professional chef. You MUST output your response in strict JSON format matching the requested schema. Do not wrap in markdown block, do not write preamble."
+          });
+          
+          const prompt = `Create a delicious, realistic recipe from the country "${country}" that primarily uses these pantry ingredients: ${pantryListStr}.
+          If the pantry is empty, make a classic, signature ${country} dish.
+          The output MUST be a strict JSON object matching this schema:
+          {
+            "name": "Recipe Name",
+            "country": "${country}",
+            "description": "Short appetizing description",
+            "cookTime": "25 mins",
+            "difficulty": "Easy",
+            "ingredients": [
+              { "name": "Ingredient Name", "qty": 200, "unit": "g", "category": "Meat" }
+            ],
+            "steps": [
+              "Step 1 description",
+              "Step 2 description"
+            ]
+          }`;
+          
+          const result = await model.generateContent(prompt);
+          const text = result.response.text();
+          let cleanText = text.trim();
+          if (cleanText.startsWith("```json")) cleanText = cleanText.substring(7);
+          if (cleanText.startsWith("```")) cleanText = cleanText.substring(3);
+          if (cleanText.endsWith("```")) cleanText = cleanText.substring(0, cleanText.length - 3);
+          cleanText = cleanText.trim();
+          
+          const recipe = JSON.parse(cleanText);
+          recipe.id = 'roulette-' + Date.now();
+          
+          // Prepend to recipes and open detail
+          state.recipes = [recipe, ...state.recipes.filter(r => !r.id.startsWith('roulette-'))];
+          state.activeRecipeDetail = recipe;
+          updateState({});
+          openModal('recipe-detail-modal');
+          showToast("Gemini formulated a custom recipe!", "success");
+        } catch (err) {
+          console.error(err);
+          showToast("Gemini API error: " + err.message, "error");
+          loadMockRouletteRecipe(country);
+        }
+      } else {
+        setTimeout(() => {
+          loadMockRouletteRecipe(country);
+        }, 1500);
+      }
+      
+      loader.classList.add('hidden');
+    }
+
+    function loadMockRouletteRecipe(country) {
+      let mock = null;
+      if (country === 'Italy') {
+        mock = {
+          id: 'roulette-' + Date.now(),
+          name: "Roulette Tuscan Tomato Pan-sear",
+          country: "Italy",
+          description: "A fast, aromatic skillet dish highlighting caramelized chicken breast tossed with fresh tomatoes, garlic, and cheese.",
+          cookTime: "18 mins",
+          difficulty: "Easy",
+          ingredients: [
+            { name: "Chicken", qty: 300, unit: "g", category: "Meat" },
+            { name: "Tomatoes", qty: 4, unit: "pcs", category: "Produce" },
+            { name: "Garlic", qty: 3, unit: "cloves", category: "Produce" },
+            { name: "Cheese", qty: 100, unit: "g", category: "Dairy" }
+          ],
+          steps: [
+            "Cut chicken breast into small cubes and brown in olive oil.",
+            "Add sliced garlic cloves and halved fresh tomatoes to the skillet.",
+            "Simmer for 8 minutes until the tomatoes burst and make a sauce.",
+            "Top with shredded cheese, let it melt, and serve immediately."
+          ]
+        };
+      } else if (country === 'Mexico') {
+        mock = {
+          id: 'roulette-' + Date.now(),
+          name: "Roulette Chicken Queso Skillet",
+          country: "Mexico",
+          description: "A sizzling skillet of chicken sautéed with fresh tomatoes and melted cheese, seasoned with garlic.",
+          cookTime: "15 mins",
+          difficulty: "Easy",
+          ingredients: [
+            { name: "Chicken", qty: 300, unit: "g", category: "Meat" },
+            { name: "Cheese", qty: 150, unit: "g", category: "Dairy" },
+            { name: "Tomatoes", qty: 3, unit: "pcs", category: "Produce" },
+            { name: "Garlic", qty: 2, unit: "cloves", category: "Produce" }
+          ],
+          steps: [
+            "Sauté chicken cubes with garlic in a hot skillet.",
+            "Add chopped tomatoes and cook down for 5 minutes.",
+            "Spread shredded cheese over the top and cover until melted."
+          ]
+        };
+      } else if (country === 'India') {
+        mock = {
+          id: 'roulette-' + Date.now(),
+          name: "Roulette Garlic Tomato Chicken Bhuna",
+          country: "India",
+          description: "A quick-dry curried stir-fry using chicken, tomatoes, and garlic caramelized in olive oil.",
+          cookTime: "22 mins",
+          difficulty: "Medium",
+          ingredients: [
+            { name: "Chicken", qty: 400, unit: "g", category: "Meat" },
+            { name: "Tomatoes", qty: 4, unit: "pcs", category: "Produce" },
+            { name: "Garlic", qty: 5, unit: "cloves", category: "Produce" },
+            { name: "Olive Oil", qty: 2, unit: "tbsp", category: "Staples" }
+          ],
+          steps: [
+            "Sauté minced garlic in olive oil until dark golden brown.",
+            "Add chicken pieces and fry until sealed and golden.",
+            "Add diced tomatoes and cover. Cook for 12 minutes on medium heat."
+          ]
+        };
+      } else if (country === 'Japan') {
+        mock = {
+          id: 'roulette-' + Date.now(),
+          name: "Roulette Garlic Glazed Teriyaki Chicken",
+          country: "Japan",
+          description: "Crispy chicken breast slices glazed in a sweet soy and garlic reduction, served hot.",
+          cookTime: "20 mins",
+          difficulty: "Easy",
+          ingredients: [
+            { name: "Chicken", qty: 350, unit: "g", category: "Meat" },
+            { name: "Soy Sauce", qty: 3, unit: "tbsp", category: "Staples" },
+            { name: "Garlic", qty: 2, unit: "cloves", category: "Produce" }
+          ],
+          steps: [
+            "Slice chicken thin. Pan-sear in a splash of olive oil until crispy.",
+            "Stir together soy sauce and grated garlic.",
+            "Pour into skillet, coat chicken well, and reduce until sticky."
+          ]
+        };
+      } else if (country === 'Thailand') {
+        mock = {
+          id: 'roulette-' + Date.now(),
+          name: "Roulette Soy Garlic Chicken & Tomatoes",
+          country: "Thailand",
+          description: "A hot, aromatic wok stir-fry featuring chicken, garlic, and fresh tomatoes, finished with soy sauce.",
+          cookTime: "12 mins",
+          difficulty: "Easy",
+          ingredients: [
+            { name: "Chicken", qty: 300, unit: "g", category: "Meat" },
+            { name: "Soy Sauce", qty: 2, unit: "tbsp", category: "Staples" },
+            { name: "Garlic", qty: 4, unit: "cloves", category: "Produce" },
+            { name: "Tomatoes", qty: 2, unit: "pcs", category: "Produce" }
+          ],
+          steps: [
+            "Stir fry garlic in oil until highly aromatic.",
+            "Add chicken and cook until no longer pink.",
+            "Toss in sliced tomatoes and deglaze with soy sauce."
+          ]
+        };
+      } else {
+        // France
+        mock = {
+          id: 'roulette-' + Date.now(),
+          name: "Roulette Chicken Fricassee Simmer",
+          country: "France",
+          description: "A simple, comforting French country dish of chicken simmered with olive oil, garlic, and tomatoes.",
+          cookTime: "25 mins",
+          difficulty: "Easy",
+          ingredients: [
+            { name: "Chicken", qty: 400, unit: "g", category: "Meat" },
+            { name: "Olive Oil", qty: 2, unit: "tbsp", category: "Staples" },
+            { name: "Garlic", qty: 3, unit: "cloves", category: "Produce" },
+            { name: "Tomatoes", qty: 3, unit: "pcs", category: "Produce" }
+          ],
+          steps: [
+            "Pan-sear chicken in olive oil on high heat to crisp the sides.",
+            "Add crushed garlic and quartered tomatoes.",
+            "Reduce heat, cover, and simmer for 15 minutes in the tomato juices."
+          ]
+        };
+      }
+      
+      state.recipes = [mock, ...state.recipes.filter(r => !r.id.startsWith('roulette-'))];
+      state.activeRecipeDetail = mock;
+      updateState({});
+      openModal('recipe-detail-modal');
+      showToast("Mock AI compiled a custom recipe from your pantry!", "info");
+    }
+
+    // ================= INSTANT AI SUBSTITUTION ENGINE =================
+
+    window.triggerSubstitution = async function(ingName, event) {
+      event.stopPropagation();
+      state.substitutionResult = { missing: ingName, substitute: null, tip: null, loading: true };
+      renderAIStubPopup();
+      
+      const pantryText = state.pantry.map(p => p.name).join(', ');
+      
+      if (state.apiKeyGemini) {
+        try {
+          const genAI = new GoogleGenerativeAI(state.apiKeyGemini);
+          const model = genAI.getGenerativeModel({
+            model: "gemini-1.5-flash",
+            generationConfig: { responseMimeType: "application/json" },
+            systemInstruction: "You are an expert chef assistant. Return JSON object matching the requested schema. No other text."
+          });
+          
+          const prompt = `The user is cooking and is missing "${ingName}".
+          They have the following items in their pantry: ${pantryText}.
+          Provide ONE suitable substitute from their pantry or a common alternative, and a 1-sentence tip on how to adapt the cooking.
+          The output MUST be a strict JSON object matching this schema:
+          {
+            "substitute": "Substitute Ingredient Name",
+            "tip": "Adaptation advice in exactly one sentence."
+          }`;
+          
+          const result = await model.generateContent(prompt);
+          const text = result.response.text();
+          let cleanText = text.trim();
+          if (cleanText.startsWith("```json")) cleanText = cleanText.substring(7);
+          if (cleanText.startsWith("```")) cleanText = cleanText.substring(3);
+          if (cleanText.endsWith("```")) cleanText = cleanText.substring(0, cleanText.length - 3);
+          cleanText = cleanText.trim();
+          
+          const res = JSON.parse(cleanText);
+          state.substitutionResult = {
+            missing: ingName,
+            substitute: res.substitute,
+            tip: res.tip,
+            loading: false
+          };
+          renderAIStubPopup();
+        } catch (err) {
+          console.error(err);
+          showToast("Gemini Error, falling back to local chef logic", "error");
+          loadMockSubstitution(ingName);
+        }
+      } else {
+        setTimeout(() => {
+          loadMockSubstitution(ingName);
+        }, 800);
+      }
+    };
+
+    function loadMockSubstitution(ingName) {
+      const norm = ingName.toLowerCase().trim();
+      let match = MOCK_SUBSTITUTIONS[norm];
+      if (!match) {
+        const key = Object.keys(MOCK_SUBSTITUTIONS).find(k => norm.includes(k) || k.includes(norm));
+        if (key) match = MOCK_SUBSTITUTIONS[key];
+      }
+      
+      if (!match) {
+        match = {
+          substitute: "Lemon Juice or Vinegar",
+          tip: "Use a small splash of acid to simulate the missing tangy flavor profile in this recipe."
+        };
+      }
+      
+      state.substitutionResult = {
+        missing: ingName,
+        substitute: match.substitute,
+        tip: match.tip,
+        loading: false
+      };
+      renderAIStubPopup();
+    }
+
+    window.closeSubstitution = function() {
+      state.substitutionResult = null;
+      renderAIStubPopup();
+    };
+
+    // ================= INTEGRATIONS & AUTHENTICATORS =================
+
+    window.saveAPIKeys = function() {
+      const gKey = document.getElementById('gemini-key-input').value.trim();
+      const fbJson = document.getElementById('firebase-config-input').value.trim();
+      
+      if (gKey) {
+        localStorage.setItem('nourishai_gemini_key', gKey);
+        state.apiKeyGemini = gKey;
+      } else {
+        localStorage.removeItem('nourishai_gemini_key');
+        state.apiKeyGemini = '';
+      }
+      
+      if (fbJson) {
+        try {
+          JSON.parse(fbJson);
+          localStorage.setItem('nourishai_firebase_config', fbJson);
+          showToast("Keys saved. Restarting Cloud Services...", "success");
+          setTimeout(() => window.location.reload(), 1200);
+        } catch (e) {
+          showToast("Malformed Firebase JSON object!", "error");
+          return;
+        }
+      } else {
+        localStorage.removeItem('nourishai_firebase_config');
+        showToast("Credentials updated", "success");
+        setTimeout(() => window.location.reload(), 1000);
+      }
+      closeModal('settings-modal');
+    };
+
+    window.clearAPIKeys = function() {
+      localStorage.removeItem('nourishai_gemini_key');
+      localStorage.removeItem('nourishai_firebase_config');
+      localStorage.removeItem('nourishai_pantry_mock');
+      localStorage.removeItem('nourishai_mealplans_mock');
+      showToast("Developer settings reset!", "info");
+      closeModal('settings-modal');
+      setTimeout(() => window.location.reload(), 1000);
+    };
+
+    window.handleGuestLogin = function() {
+      const guest = { uid: 'mock-user-123', email: 'guest@nourishai.com' };
+      state.user = guest;
+      
+      // Seed sandbox if empty
+      const localPantry = localStorage.getItem('nourishai_pantry_mock');
+      const localMeal = localStorage.getItem('nourishai_mealplans_mock');
+      
+      if (localPantry) state.pantry = JSON.parse(localPantry);
+      else state.pantry = [...DEFAULT_PANTRY];
+      
+      if (localMeal) state.mealPlan = JSON.parse(localMeal);
+      else state.mealPlan = { Monday: null, Tuesday: null, Wednesday: null, Thursday: null, Friday: null, Saturday: null, Sunday: null };
+      
+      recalculateGroceryList();
+      updateState({});
+      closeModal('auth-modal');
+      showToast("Signed in as Mock Chef", "success");
+    };
+
+    window.handleGoogleLogin = async function() {
+      if (!state.firebaseConfig) {
+        showToast("Please input Firebase JSON in Dev Settings first!", "error");
+        return;
+      }
+      try {
+        const provider = new firebase.auth.GoogleAuthProvider();
+        await firebase.auth().signInWithPopup(provider);
+        showToast("Google Sign-in success!", "success");
+        closeModal('auth-modal');
+      } catch (err) {
+        showToast("Google Sign-in error: " + err.message, "error");
+      }
+    };
+
+    window.handleFirebaseLogin = async function() {
+      if (!state.firebaseConfig) {
+        showToast("Please input Firebase JSON in Dev Settings first!", "error");
+        return;
+      }
+      const email = document.getElementById('auth-email-input').value.trim();
+      const pass = document.getElementById('auth-password-input').value.trim();
+      
+      if (!email || !pass) {
+        showToast("Enter credentials", "error");
+        return;
+      }
+      
+      try {
+        await firebase.auth().signInWithEmailAndPassword(email, pass);
+        showToast("Auth success!", "success");
+        closeModal('auth-modal');
+      } catch (err) {
+        if (err.code === 'auth/user-not-found') {
+          try {
+            await firebase.auth().createUserWithEmailAndPassword(email, pass);
+            showToast("Created new account!", "success");
+            closeModal('auth-modal');
+          } catch (rErr) {
+            showToast("Registration error: " + rErr.message, "error");
+          }
+        } else {
+          showToast("Auth error: " + err.message, "error");
+        }
+      }
+    };
+
+    window.handleLogout = async function() {
+      if (state.user && state.user.uid !== 'mock-user-123' && state.firebaseConfig) {
+        await firebase.auth().signOut();
+      }
+      state.user = null;
+      state.pantry = [...DEFAULT_PANTRY];
+      state.mealPlan = { Monday: null, Tuesday: null, Wednesday: null, Thursday: null, Friday: null, Saturday: null, Sunday: null };
+      recalculateGroceryList();
+      updateState({});
+      closeModal('auth-modal');
+      showToast("Signed out", "info");
+    };
+
+    // Firestore data loader (deep nested subcollections)
+    async function loadFirestoreData(uid) {
+      try {
+        const db = firebase.firestore();
+        
+        // Load Pantry Collection
+        const pantrySnapshot = await db.collection('users').doc(uid).collection('pantry').get();
+        const pantryItems = [];
+        pantrySnapshot.forEach(doc => {
+          pantryItems.push(doc.data());
+        });
+        state.pantry = pantryItems.length > 0 ? pantryItems : [...DEFAULT_PANTRY];
+        
+        // Load Meal Plans Collection
+        const mealplanSnapshot = await db.collection('users').doc(uid).collection('mealplans').get();
+        const mealPlan = { Monday: null, Tuesday: null, Wednesday: null, Thursday: null, Friday: null, Saturday: null, Sunday: null };
+        mealplanSnapshot.forEach(doc => {
+          mealPlan[doc.id] = doc.data();
+        });
+        state.mealPlan = mealPlan;
+        
+        recalculateGroceryList();
+        updateState({});
+      } catch (err) {
+        showToast("Firestore Fetch Failure: " + err.message, "error");
+      }
+    }
+
+    // ================= APP INITIALIZATION BOOT =================
+
+    function boot() {
+      // 1. Recover API keys
+      const savedGKey = localStorage.getItem('nourishai_gemini_key');
+      const savedFB = localStorage.getItem('nourishai_firebase_config');
+      
+      if (savedGKey) state.apiKeyGemini = savedGKey;
+      
+      // Pre-fill inputs
+      document.getElementById('pantry-exp-input').value = getFutureDate(7);
+      document.getElementById('gemini-key-input').value = state.apiKeyGemini;
+      if (savedFB) document.getElementById('firebase-config-input').value = savedFB;
+
+      state.recipes = [...DEFAULT_RECIPES];
+
+      if (savedFB) {
+        try {
+          const config = JSON.parse(savedFB);
+          state.firebaseConfig = config;
+          firebase.initializeApp(config);
+          
+          firebase.auth().onAuthStateChanged(u => {
+            if (u) {
+              state.user = { uid: u.uid, email: u.email };
+              loadFirestoreData(u.uid);
+            } else {
+              state.user = null;
+              state.pantry = [...DEFAULT_PANTRY];
+              state.mealPlan = { Monday: null, Tuesday: null, Wednesday: null, Thursday: null, Friday: null, Saturday: null, Sunday: null };
+              recalculateGroceryList();
+              updateState({});
+            }
+          });
+        } catch (err) {
+          console.error("Firebase startup fail: ", err);
+          showToast("Firebase Config error", "error");
+          loadLocalSandbox();
+        }
+      } else {
+        loadLocalSandbox();
+      }
+    }
+
+    function loadLocalSandbox() {
+      // Load mock guest
+      const localP = localStorage.getItem('nourishai_pantry_mock');
+      const localM = localStorage.getItem('nourishai_mealplans_mock');
+      
+      if (localP) state.pantry = JSON.parse(localP);
+      else state.pantry = [...DEFAULT_PANTRY];
+      
+      if (localM) state.mealPlan = JSON.parse(localM);
+      else state.mealPlan = { Monday: null, Tuesday: null, Wednesday: null, Thursday: null, Friday: null, Saturday: null, Sunday: null };
+      
+      // Auto register user as Guest by default for seamless hackathon walkthrough
+      state.user = { uid: 'mock-user-123', email: 'guest@nourishai.com' };
+      
+      recalculateGroceryList();
+      updateState({});
+    }
+
+    // Run Boot on script parse
+    boot();
+  </script>
+</body>
+</html>
